@@ -58,7 +58,7 @@ func InitEnterpriseCLI(binaryName, version, dateBuilt string, schema *service.Co
 	}
 
 	var (
-		licenseConfig           = defaultLicenseConfig()
+		licenseConfig           license.Config
 		chrootPath              string
 		chrootPassthrough       []string
 		disableTelemetry        bool
@@ -115,9 +115,6 @@ func InitEnterpriseCLI(binaryName, version, dateBuilt string, schema *service.Co
 		service.CLIOptOnConfigParse(func(pConf *service.ParsedConfig) error {
 			// Kick off license service, it's important we do this before chroot and telemetry
 			license.RegisterService(pConf.Resources(), licenseConfig)
-			if err := license.CheckStartup(pConf.Resources()); err != nil {
-				return err
-			}
 
 			if statusEP.Enabled() {
 				pConf.Resources().RegisterEndpoint(pipelinestatus.Path, pipelinestatus.Description, statusEP.Handler())
@@ -214,7 +211,14 @@ func InitEnterpriseCLI(binaryName, version, dateBuilt string, schema *service.Co
 			),
 
 			func(c *cli.Context) error {
-				applyLicenseFlag(c, &licenseConfig)
+				// Benthos also calls this hook for tools such as lint and test.
+				// The root command without a subcommand is an implicit run.
+				switch c.Command.Name {
+				case c.App.Name, "run", "streams":
+					if licenseConfig, err = startupLicenseConfig(c); err != nil {
+						return err
+					}
+				}
 				chrootPath = c.String("chroot")
 				chrootPassthrough = c.StringSlice("chroot-passthrough")
 				disableTelemetry = c.Bool("disable-telemetry")

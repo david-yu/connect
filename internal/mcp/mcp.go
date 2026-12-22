@@ -197,9 +197,6 @@ func NewServer(
 	} else {
 		license.RegisterService(resources, licenseConfig)
 	}
-	if err := license.CheckStartup(resources); err != nil {
-		return nil, err
-	}
 
 	// Add metrics middleware to track all MCP method calls
 	mcpMetrics := metrics.NewMetrics(resources.Metrics())

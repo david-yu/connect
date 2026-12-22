@@ -187,11 +187,6 @@ redpanda_agent_runtime:
 			stream.Resources(),
 			licenseConfig,
 		)
-		if err := license.CheckStartup(stream.Resources()); err != nil {
-			eg.Go(func() error { return err })
-			cancel(err)
-			break
-		}
 		eg.Go(func() error { return stream.Run(ctx) })
 	}
 	if config.HTTP.enabled {

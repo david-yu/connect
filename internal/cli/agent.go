@@ -91,8 +91,10 @@ Each resource in the mcp subdirectory will create tools that can be used, then t
 						repositoryDir = c.Args().First()
 					}
 
-					licenseConfig := defaultLicenseConfig()
-					applyLicenseFlag(c, &licenseConfig)
+					licenseConfig, err := startupLicenseConfig(c)
+					if err != nil {
+						return err
+					}
 
 					// It's safe to initialise a stdout logger
 					fallbackLogger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{

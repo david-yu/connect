@@ -44,6 +44,7 @@ type Config struct {
 	License                      string
 	LicenseFilepath              string
 	customDefaultLicenseFilepath string
+	startupLicense               license.RedpandaLicense
 }
 
 func (c Config) defaultLicenseFilepath() string {
@@ -173,15 +174,18 @@ func (s *Service) updateExpiryMetricLoop(ctx context.Context, l license.Redpanda
 }
 
 func (s *Service) readAndValidateLicense() (license.RedpandaLicense, error) {
-	licenseBytes, err := s.readLicense()
-	if err != nil {
-		return nil, err
-	}
+	l := s.conf.startupLicense
+	if l == nil {
+		licenseBytes, err := s.readLicense()
+		if err != nil {
+			return nil, err
+		}
 
-	l := openSourceLicense
-	if len(licenseBytes) > 0 {
-		if l, err = license.ParseLicense(licenseBytes); err != nil {
-			return nil, fmt.Errorf("validating license: %w", err)
+		l = openSourceLicense
+		if len(licenseBytes) > 0 {
+			if l, err = license.ParseLicense(licenseBytes); err != nil {
+				return nil, fmt.Errorf("validating license: %w", err)
+			}
 		}
 	}
 

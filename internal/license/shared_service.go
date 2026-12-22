@@ -48,6 +48,10 @@ func CheckRunningEnterprise(res *service.Resources) error {
 	if err != nil {
 		return err
 	}
+	return checkEnterprise(l)
+}
+
+func checkEnterprise(l license.RedpandaLicense) error {
 	if !l.AllowsEnterpriseFeatures() || !l.IncludesProduct(license.ProductConnect) {
 		return errEnterpriseLicenseRequired
 	}
@@ -60,16 +64,22 @@ func CheckRunningEnterprise(res *service.Resources) error {
 // container entrypoint override turns off.
 var RequiredAtStartup string
 
-// CheckStartup returns a non-nil error if this build requires a license to
-// start and the license service of the provided resources does not hold a valid
-// one. Call it after RegisterService, before any component is started.
-func CheckStartup(res *service.Resources) error {
+// CheckStartup validates the license before the CLI initializes any components.
+// Keep the validated license for RegisterService so that all streams use the
+// same license even if a mounted file changes during startup.
+func (c *Config) CheckStartup() error {
 	if RequiredAtStartup != "true" {
 		return nil
 	}
-	if err := CheckRunningEnterprise(res); err != nil {
+	s := Service{conf: *c}
+	l, err := s.readAndValidateLicense()
+	if err != nil {
 		return fmt.Errorf("%w: %w", errStartupLicenseRequired, err)
 	}
+	if err := checkEnterprise(l); err != nil {
+		return fmt.Errorf("%w: %w", errStartupLicenseRequired, err)
+	}
+	c.startupLicense = l
 	return nil
 }
 
