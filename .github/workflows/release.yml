@@ -32,6 +32,15 @@ jobs:
           - connect-fips-image
           - connect-lambda
           - connect
+        include:
+          - variant: connect
+            edge_tag: edge
+          - variant: connect-ai
+            edge_tag: edge-ai
+          - variant: connect-cloud
+            edge_tag: edge-cloud
+          - variant: connect-fips-image
+            edge_tag: edge-fips
 
     steps:
 
@@ -155,12 +164,20 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: GoReleaser Edge push docker
-        if: ${{ github.event_name == 'schedule' && (matrix.variant == 'connect' || matrix.variant == 'connect-ai' || matrix.variant == 'connect-cloud' || matrix.variant == 'connect-fips-image') }}
+        if: ${{ github.event_name == 'schedule' && matrix.edge_tag }}
+        env:
+          EDGE_TAG: ${{ matrix.edge_tag }}
         run: |
-          IMAGE_BASE=${{ fromJSON('{"connect":"redpandadata/connect:edge","connect-ai":"redpandadata/connect:edge-ai","connect-cloud":"redpandadata/connect:edge-cloud","connect-fips-image":"redpandadata/connect:edge-fips"}')[matrix.variant] }}
-          docker push ${IMAGE_BASE}-amd64
-          docker push ${IMAGE_BASE}-arm64
-          docker buildx imagetools create -t ${IMAGE_BASE} ${IMAGE_BASE}-amd64 ${IMAGE_BASE}-arm64
+          push_edge_image() {
+            local image="$1:${EDGE_TAG}"
+            docker push "${image}-amd64"
+            docker push "${image}-arm64"
+            docker buildx imagetools create -t "${image}" "${image}-amd64" "${image}-arm64"
+          }
+          push_edge_image redpandadata/connect
+          if [[ "$EDGE_TAG" == "edge-fips" ]]; then
+            push_edge_image public.ecr.aws/l9j0i2e0/connect
+          fi
 
       - name: GoReleaser Test
         if: ${{ github.event_name == 'workflow_dispatch' }}
@@ -168,11 +185,22 @@ jobs:
         with:
           args: release --timeout 120m --snapshot --skip publish --config ./.goreleaser/${{ matrix.variant }}.yaml
 
+      # Snapshots load only architecture-specific tags. Scan the local build
+      # even on manual runs, where the manifest in the registry may be older.
       - name: Scan docker images for vulnerabilities
-        if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (matrix.variant == 'connect' || matrix.variant == 'connect-cloud' || matrix.variant == 'connect-fips-image') }}
+        if: ${{ github.event_name != 'push' && matrix.edge_tag && matrix.variant != 'connect-ai' }}
         uses: aquasecurity/trivy-action@v0.36.0
         with:
-          image-ref: ${{ fromJSON('{"connect":"redpandadata/connect:edge","connect-ai":"redpandadata/connect:edge-ai","connect-cloud":"redpandadata/connect:edge-cloud","connect-fips-image":"redpandadata/connect:edge-fips"}')[matrix.variant] }}
+          image-ref: redpandadata/connect:${{ matrix.edge_tag }}-amd64
+          format: table
+          ignore-unfixed: true
+          exit-code: 1
+
+      - name: Scan the arm64 FIPS image for vulnerabilities
+        if: ${{ github.event_name != 'push' && matrix.variant == 'connect-fips-image' }}
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: redpandadata/connect:${{ matrix.edge_tag }}-arm64
           format: table
           ignore-unfixed: true
           exit-code: 1

@@ -6,6 +6,10 @@ project_name: redpanda-connect
 dist: target/dist
 version: 2
 
+# Nested Go modules have their own tags, such as public/bundle/enterprise/v4.124.0.
+git:
+  ignore_tags: ["*/*"]
+
 builds:
   - id: connect-fips-image
     main: cmd/redpanda-connect/main.go
