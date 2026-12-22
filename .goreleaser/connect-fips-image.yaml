@@ -1,0 +1,64 @@
+---
+# The FIPS docker image. It is separate from connect-fips.yaml because its
+# binary refuses to start without a license, and the one in the connect-fips
+# archive, packages and rpk plugin does not.
+project_name: redpanda-connect
+dist: target/dist
+version: 2
+
+# Nested Go modules have their own tags, such as public/bundle/enterprise/v4.124.0.
+git:
+  ignore_tags: ["*/*"]
+
+builds:
+  - id: connect-fips-image
+    main: cmd/redpanda-connect/main.go
+    binary: redpanda-connect
+    goos: [linux]
+    goarch: [amd64, arm64]
+    # Same native Go FIPS 140-3 build as connect-fips.yaml.
+    hooks:
+      post:
+        # Fail the build if the binary embeds no frozen FIPS module.
+        - cmd: grep -aq "GOFIPS140=v" "{{ .Path }}"
+    env:
+      - CGO_ENABLED=0
+      - GOFIPS140=certified
+    tags:
+      - timetzdata
+    ldflags: >
+      -s -w
+      -X main.Version={{.Version}}
+      -X main.DateBuilt={{.Date}}
+      -X main.BinaryName=redpanda-connect
+      -X github.com/redpanda-data/connect/v4/internal/license.RequiredAtStartup=true
+      -X github.com/redpanda-data/connect/v4/internal/telemetry.ExportHost={{ if index .Env "CONNECT_TELEMETRY_HOST"  }}{{ .Env.CONNECT_TELEMETRY_HOST }}{{ else }}{{ end }}
+      -X github.com/redpanda-data/connect/v4/internal/telemetry.ExportDelay={{ if index .Env "CONNECT_TELEMETRY_DELAY"  }}{{ .Env.CONNECT_TELEMETRY_DELAY }}{{ else }}{{ end }}
+      -X github.com/redpanda-data/connect/v4/internal/telemetry.ExportPeriod={{ if index .Env "CONNECT_TELEMETRY_PERIOD"  }}{{ .Env.CONNECT_TELEMETRY_PERIOD }}{{ else }}{{ end }}
+
+dockers_v2:
+  - id: connect-fips-image
+    dockerfile: resources/docker/Dockerfile
+    ids:
+      - connect-fips-image
+    images:
+      - redpandadata/connect
+      - public.ecr.aws/l9j0i2e0/connect
+    tags:
+      - "{{ if not .IsSnapshot }}{{ .Version }}-fips{{ end }}"
+      - "{{ if and (not .IsSnapshot) (eq .Prerelease ``) }}{{ .Major }}.{{.Minor}}-fips{{ end }}"
+      - "{{ if and (not .IsSnapshot) (eq .Prerelease ``) }}{{ .Major }}-fips{{ end }}"
+      - "{{ if and (not .IsSnapshot) (eq .Prerelease ``) }}latest-fips{{ end }}"
+      - "{{ if or .IsSnapshot (ne .Prerelease ``) }}edge-fips{{ end }}"
+    platforms:
+      - linux/amd64
+      - linux/arm64
+    extra_files:
+      - config/docker.yaml
+
+# Only the image is published, nothing is attached to the GitHub release.
+release:
+  disable: true
+
+checksum:
+  disable: true

@@ -81,6 +81,13 @@ func applyLicenseFlag(c *cli.Context, conf *license.Config) {
 	}
 }
 
+func startupLicenseConfig(c *cli.Context) (license.Config, error) {
+	conf := defaultLicenseConfig()
+	applyLicenseFlag(c, &conf)
+	err := conf.CheckStartup()
+	return conf, err
+}
+
 var chrootFlag = &cli.StringFlag{
 	Name: "chroot",
 	Usage: "Chroot into the provided directory after parsing configuration. " +

@@ -130,3 +130,50 @@ func TestCheckRunningEnterprise(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckStartup(t *testing.T) {
+	enterprise := func(expiry time.Time, products ...license.Product) license.RedpandaLicense {
+		return &license.V1RedpandaLicense{
+			Type:     license.LicenseTypeEnterprise,
+			Expiry:   expiry.Unix(),
+			Products: products,
+		}
+	}
+	future, past := time.Now().Add(time.Hour), time.Now().Add(-time.Hour)
+	missingPath := filepath.Join(t.TempDir(), "missing.license")
+
+	tests := []struct {
+		name     string
+		required string
+		license  license.RedpandaLicense
+		wantErr  bool
+	}{
+		{name: "not required without license", required: ""},
+		{name: "required without license", required: "true", wantErr: true},
+		{name: "required with expired license", required: "true", license: enterprise(past, license.ProductConnect), wantErr: true},
+		{name: "required with license for another product", required: "true", license: enterprise(future, "OTHER"), wantErr: true},
+		{name: "required with valid license", required: "true", license: enterprise(future, license.ProductConnect)},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			prev := RequiredAtStartup
+			RequiredAtStartup = test.required
+			t.Cleanup(func() { RequiredAtStartup = prev })
+
+			conf := Config{customDefaultLicenseFilepath: missingPath, startupLicense: test.license}
+			err := conf.CheckStartup()
+			if test.wantErr {
+				require.ErrorIs(t, err, errStartupLicenseRequired)
+				return
+			}
+			require.NoError(t, err)
+			if test.license != nil {
+				res := service.MockResources()
+				RegisterService(res, conf)
+				require.NoError(t, CheckRunningEnterprise(res))
+				t.Cleanup(getSharedService(res).cancel)
+			}
+		})
+	}
+}

@@ -65,8 +65,10 @@ Each resource will be exposed as a tool that AI can interact with:
 				return err
 			}
 
-			licenseConfig := defaultLicenseConfig()
-			applyLicenseFlag(c, &licenseConfig)
+			licenseConfig, err := startupLicenseConfig(c)
+			if err != nil {
+				return err
+			}
 
 			repositoryDir := "."
 			if c.Args().Len() > 0 {
