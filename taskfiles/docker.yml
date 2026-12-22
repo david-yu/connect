@@ -44,6 +44,15 @@ tasks:
       vars:
         CONFIG_FILE: .goreleaser/connect-ai.yaml
 
+  redpanda-connect-fips:
+    desc: Build FIPS Docker image using goreleaser for local development
+    aliases:
+      - fips
+    cmd:
+      task: build
+      vars:
+        CONFIG_FILE: .goreleaser/connect-fips-image.yaml
+
   build:
     internal: true
     vars:

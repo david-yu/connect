@@ -115,6 +115,9 @@ func InitEnterpriseCLI(binaryName, version, dateBuilt string, schema *service.Co
 		service.CLIOptOnConfigParse(func(pConf *service.ParsedConfig) error {
 			// Kick off license service, it's important we do this before chroot and telemetry
 			license.RegisterService(pConf.Resources(), licenseConfig)
+			if err := license.CheckStartup(pConf.Resources()); err != nil {
+				return err
+			}
 
 			if statusEP.Enabled() {
 				pConf.Resources().RegisterEndpoint(pipelinestatus.Path, pipelinestatus.Description, statusEP.Handler())

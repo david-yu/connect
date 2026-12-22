@@ -10,6 +10,7 @@ package license
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/redpanda-data/benthos/v4/public/service"
 	"github.com/redpanda-data/common-go/license"
@@ -52,6 +53,27 @@ func CheckRunningEnterprise(res *service.Resources) error {
 	}
 	return nil
 }
+
+// RequiredAtStartup makes a valid Redpanda Enterprise license a condition for
+// starting when it is set to "true". It is set at link time, so that a
+// distribution can enforce it in a way that no flag, environment variable or
+// container entrypoint override turns off.
+var RequiredAtStartup string
+
+// CheckStartup returns a non-nil error if this build requires a license to
+// start and the license service of the provided resources does not hold a valid
+// one. Call it after RegisterService, before any component is started.
+func CheckStartup(res *service.Resources) error {
+	if RequiredAtStartup != "true" {
+		return nil
+	}
+	if err := CheckRunningEnterprise(res); err != nil {
+		return fmt.Errorf("%w: %w", errStartupLicenseRequired, err)
+	}
+	return nil
+}
+
+var errStartupLicenseRequired = errors.New("refusing to start, this build of Redpanda Connect only runs with a license, set it with REDPANDA_LICENSE, REDPANDA_LICENSE_FILEPATH, --redpanda-license or the file " + defaultLicenseFilepath)
 
 var errEnterpriseLicenseRequired = errors.New("this feature requires a valid Redpanda Enterprise Edition license that includes the Connect product. For more information check out: https://docs.redpanda.com/connect/get-started/licensing/")
 

@@ -130,3 +130,54 @@ func TestCheckRunningEnterprise(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckStartup(t *testing.T) {
+	enterprise := func(expiry time.Time, products ...license.Product) license.RedpandaLicense {
+		return &license.V1RedpandaLicense{
+			Type:     license.LicenseTypeEnterprise,
+			Expiry:   expiry.Unix(),
+			Products: products,
+		}
+	}
+	future, past := time.Now().Add(time.Hour), time.Now().Add(-time.Hour)
+
+	tests := []struct {
+		name     string
+		required string
+		license  license.RedpandaLicense
+		wantErr  bool
+	}{
+		{name: "not required without license", required: "", license: openSourceLicense},
+		{name: "required without license", required: "true", license: openSourceLicense, wantErr: true},
+		{name: "required with expired license", required: "true", license: enterprise(past, license.ProductConnect), wantErr: true},
+		{name: "required with license for another product", required: "true", license: enterprise(future, "OTHER"), wantErr: true},
+		{name: "required with valid license", required: "true", license: enterprise(future, license.ProductConnect)},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			prev := RequiredAtStartup
+			RequiredAtStartup = test.required
+			t.Cleanup(func() { RequiredAtStartup = prev })
+
+			res := service.MockResources()
+			s := &Service{
+				logger:        res.Logger(),
+				loadedLicense: &atomic.Pointer[license.RedpandaLicense]{},
+			}
+			s.setLicense(res, test.license)
+			if s.cancel != nil {
+				t.Cleanup(s.cancel)
+			}
+			setSharedService(res, s)
+
+			err := CheckStartup(res)
+			if test.wantErr {
+				require.ErrorIs(t, err, errStartupLicenseRequired)
+				require.ErrorIs(t, err, errEnterpriseLicenseRequired)
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
+}
